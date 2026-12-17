@@ -94,7 +94,8 @@ const UI = (() => {
 
     document.getElementById("app").innerHTML = `
       <div class="shell">
-        <aside class="sidebar">
+        <div class="nav-scrim" id="navScrim"></div>
+        <aside class="sidebar" aria-label="Primary">
           <div class="brand">
             <div class="brand-mark">
               <img src="assets/logo.svg" alt="CortexFlow" class="brand-logo" />
@@ -118,6 +119,7 @@ const UI = (() => {
         </aside>
         <div class="main">
           <div class="topbar">
+            <button class="menu-btn" id="menuBtn" aria-label="Open navigation" aria-expanded="false">☰</button>
             <div>
               <div class="topbar-title">${title}</div>
               <div class="topbar-sub">${sub || ""}</div>
@@ -130,8 +132,15 @@ const UI = (() => {
     `;
 
     document.querySelectorAll("[data-nav]").forEach(el => {
-      el.addEventListener("click", () => { window.location.hash = el.dataset.nav; });
+      el.addEventListener("click", () => { document.body.classList.remove("nav-open"); window.location.hash = el.dataset.nav; });
     });
+    const menuBtn = document.getElementById("menuBtn");
+    const scrim = document.getElementById("navScrim");
+    if (menuBtn) menuBtn.addEventListener("click", () => {
+      const open = document.body.classList.toggle("nav-open");
+      menuBtn.setAttribute("aria-expanded", String(open));
+    });
+    if (scrim) scrim.addEventListener("click", () => document.body.classList.remove("nav-open"));
     document.getElementById("logoutBtn").addEventListener("click", () => {
       Session.clear();
       window.location.hash = "#/login";
@@ -146,8 +155,26 @@ const UI = (() => {
 
   function setContent(html) {
     const el = document.getElementById("pageContent");
-    if (el) el.innerHTML = html;
+    if (el) { el.innerHTML = html; enhance(el); }
   }
 
-  return { toast, escapeHtml, fmtDate, initials, decisionPill, statusPill, shell, setContent, NAV };
+  // Animate numeric stat values counting up when they appear.
+  function enhance(root) {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    root.querySelectorAll(".stat-value").forEach(el => {
+      const target = parseFloat(String(el.textContent).replace(/[^0-9.\-]/g, ""));
+      if (reduce || isNaN(target) || target === 0) return;
+      const decimals = String(el.textContent).includes(".") ? 1 : 0;
+      const start = performance.now(), dur = 750;
+      const tick = (now) => {
+        const t = Math.min((now - start) / dur, 1);
+        const eased = 1 - Math.pow(1 - t, 3);
+        el.textContent = (target * eased).toFixed(decimals);
+        if (t < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+  }
+
+  return { toast, escapeHtml, fmtDate, initials, decisionPill, statusPill, shell, setContent, enhance, NAV };
 })();

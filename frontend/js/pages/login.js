@@ -3,7 +3,23 @@ const LoginPage = (() => {
   function render(mode = "login") {
     document.getElementById("app").innerHTML = `
       <div class="auth-screen">
-        <div class="auth-tape"></div>
+        <div class="auth-layout">
+          <section class="auth-hero" aria-label="About CortexFlow">
+            <span class="auth-eyebrow">✦ Enterprise AI Platform</span>
+            <h1>Workflow intelligence,<br /><span class="grad">decided by AI.</span></h1>
+            <p>CortexFlow unifies a rules + ML decision engine, specialist AI agents, risk prediction, a conversational copilot and process mining — so every approval is faster, safer and fully auditable.</p>
+            <div class="auth-chips">
+              <span class="auth-chip">◆ AI Agents</span>
+              <span class="auth-chip">⚖ Decision Engine</span>
+              <span class="auth-chip">▲ Risk Prediction</span>
+              <span class="auth-chip">◫ Process Mining</span>
+            </div>
+            <div class="auth-stats">
+              <div class="auth-stat"><b>3</b><span>AI agents</span></div>
+              <div class="auth-stat"><b>JWT</b><span>Secure auth</span></div>
+              <div class="auth-stat"><b>100%</b><span>Audit trail</span></div>
+            </div>
+          </section>
         <div class="auth-box">
           <div class="auth-brand">
             <div class="brand-mark">
@@ -15,6 +31,7 @@ const LoginPage = (() => {
             </div>
           </div>
           ${mode === "login" ? loginForm() : signupForm()}
+        </div>
         </div>
       </div>
     `;
@@ -28,12 +45,12 @@ const LoginPage = (() => {
       <div id="authError"></div>
       <form id="loginForm">
         <div class="field">
-          <label>Username</label>
-          <input type="text" name="username" autocomplete="username" required />
+          <label for="login-username">Username</label>
+          <input id="login-username" type="text" name="username" autocomplete="username" placeholder="e.g. daniyal" required />
         </div>
         <div class="field">
-          <label>Password</label>
-          <input type="password" name="password" autocomplete="current-password" required />
+          <label for="login-password">Password</label>
+          <input id="login-password" type="password" name="password" autocomplete="current-password" placeholder="••••••••" required />
         </div>
         <button class="btn btn-primary btn-block" type="submit" id="loginSubmit">Sign in</button>
       </form>
@@ -52,7 +69,7 @@ const LoginPage = (() => {
       <form id="signupForm">
         <div class="field-row">
           <div class="field">
-            <label>Username</label>
+            <label for="login-username">Username</label>
             <input type="text" name="username" required />
           </div>
           <div class="field">

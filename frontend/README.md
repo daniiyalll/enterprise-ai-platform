@@ -1,66 +1,54 @@
-# CortexFlow — Frontend for the Enterprise AI Workflow Platform
+# CortexFlow — Frontend
 
-A dependency-free HTML/CSS/JS single-page app (no npm, no build step) that talks
-directly to the FastAPI backend in `enterprise-ai-platform-main/backend`.
+Dependency-free HTML/CSS/JavaScript single-page app for the
+[Enterprise AI Platform](../README.md). No npm, no build step: serve it with
+any static server and it talks directly to the FastAPI backend.
 
 ## Run it
 
-1. **Start the backend** (from `backend/`):
-   ```bash
-   pip install -r requirements.txt
-   uvicorn app.main:app --reload
-   ```
-   It should be running at `http://127.0.0.1:8000`. CORS is now enabled in
-   `app/main.py` so the frontend can call it from a different origin.
+1. Start the backend first (see the [main README](../README.md#quick-start)) —
+   it should be listening on `http://127.0.0.1:8000`.
+2. Serve this folder:
 
-2. **Serve the frontend** (any static server works — opening `index.html`
-   directly also works in most browsers, but a local server avoids edge
-   cases with `fetch`):
    ```bash
    cd frontend
-   python3 -m http.server 5500
+   python -m http.server 5500
    ```
-   Then open `http://127.0.0.1:5500`.
 
-3. If your backend isn't on `http://127.0.0.1:8000/api/v1`, click the
-   "API: ..." link at the bottom of the login screen to change it — it's
-   stored in `localStorage`, no rebuild needed.
+3. Open <http://127.0.0.1:5500>. If your backend runs elsewhere, click the
+   **API: …** link on the login screen to change the base URL (stored in
+   `localStorage`).
 
-## Getting your first account
+## First account
 
-Signup requires the `SIGNUP_SECRET` value from the backend's `.env` file
-(`POST /auth/signup` checks it). Use "Request access" on the login screen
-and enter that value as the secret key. The first account you create can be
-role `admin`, which unlocks user management (`/users` page) to promote/demote
-everyone else later.
+Sign-up is invite-only: choose **Request access** and enter the
+`SIGNUP_SECRET` from `backend/.env`. Make the first account **admin** to
+unlock user management.
 
 ## Pages
 
-| Route | Who can see it | Talks to |
+| Route | Roles | Backend endpoints |
 |---|---|---|
 | `#/dashboard` | admin, manager | `GET /dashboard/stats` |
 | `#/workflows` | everyone | `GET/POST/PUT/DELETE /workflows` |
 | `#/decisions` | admin, manager | `POST /decisions/evaluate`, `GET /decisions/history` |
 | `#/mining` | admin, manager | `GET /process-mining/summary` |
-| `#/agents` | everyone | `POST /agents/compliance|approval|document` |
+| `#/agents` | everyone | `POST /agents/compliance`, `/approval`, `/document` |
 | `#/predict` | everyone | `POST /ai/predict` |
 | `#/copilot` | everyone | `POST /copilot/ask` |
 | `#/users` | admin | `GET /users`, `PUT /users/{id}/role` |
 
-Role gating in the UI mirrors the backend's `require_role` /
-`require_manager` / `require_employee` dependencies — but the backend is
-still the real enforcement point, the frontend just hides links a given
-role can't use.
+UI role gating mirrors the backend's permission dependencies; the backend
+remains the enforcement point. The JWT is decoded client-side only to read
+username/role for display — the backend verifies it on every request.
 
-## Notes / limitations
+## Design notes
 
-- No build tooling was used because this container has no network access to
-  npm; if you'd rather have a React/Vite version, this is a straightforward
-  1:1 port — every page here is a plain render function.
-- The JWT is decoded client-side (not verified) purely to read `sub`/`role`
-  for display and nav gating; every real request still carries the token
-  and the backend verifies it.
-- `#/predict` assumes the model's 3 features are, in order:
-  `process_duration_hours, num_approvals, priority_level` (matches
-  `dataset/risk_training_data.csv`). Update `js/pages/predict.js` if the
-  model is retrained with different features.
+- Enterprise dark design system in `css/style.css`: indigo→cyan gradient
+  accents, glass cards, staggered page entrances, animated counters and
+  outcome bars, skeleton loading shimmer, copilot typing indicator.
+- Fully responsive with off-canvas mobile navigation, visible focus states,
+  and `prefers-reduced-motion` support.
+- Per-page photographic backgrounds are toned down with overlays so content
+  stays readable; asset paths are relative, so the SPA also works when
+  served from a sub-path.

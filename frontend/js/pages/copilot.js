@@ -28,7 +28,7 @@ const CopilotPage = (() => {
             <div class="muted" style="font-size:13px;">Try: "Should this be approved?" or "Why would this get rejected?"</div>
           </div>
           <form id="chatForm" style="display:flex; gap:8px;">
-            <input id="chatInput" placeholder="Ask a question…" required style="flex:1;" />
+            <input id="chatInput" placeholder="Ask a question…" aria-label="Ask Copilot a question" required style="flex:1;" />
             <button class="btn btn-primary" type="submit">Ask</button>
           </form>
         </div>
@@ -44,8 +44,9 @@ const CopilotPage = (() => {
       appendMsg("you", question);
       const log = document.getElementById("chatLog");
       const loadingEl = document.createElement("div");
-      loadingEl.className = "loading";
-      loadingEl.textContent = "Thinking";
+      loadingEl.className = "typing";
+      loadingEl.setAttribute("aria-label", "Copilot is thinking");
+      loadingEl.innerHTML = "<span></span><span></span><span></span>";
       log.appendChild(loadingEl);
       log.scrollTop = log.scrollHeight;
 
@@ -64,11 +65,19 @@ const CopilotPage = (() => {
         const res = await Api.post("/copilot/ask", body);
         loadingEl.remove();
         const parts = [];
+        if (res.recommendation) parts.push(res.recommendation);
+        if (Array.isArray(res.explanations)) {
+          res.explanations.forEach(e => {
+            const line = [e.agent, e.decision || e.status, e.reason || e.explanation].filter(Boolean).join(" — ");
+            if (line) parts.push(`• ${line}`);
+          });
+        }
+        if (res.workflow_guidance) parts.push(res.workflow_guidance);
         if (res.agent) parts.push(`[${res.agent}] ${res.status || ""}`);
         if (res.summary) parts.push(res.summary);
         if (res.recommended_action) parts.push(`→ ${res.recommended_action}`);
-        if (res.confidence !== undefined) parts.push(`(confidence: ${Math.round(res.confidence * 100)}%, ${res.confidence_level || ""})`);
-        const answer = parts.length ? parts.join("\n") : (res.answer || res.response || res.message || JSON.stringify(res));
+        if (res.confidence !== undefined && res.confidence !== null) parts.push(`Confidence: ${Math.round(res.confidence * 100)}%${res.confidence_level ? ` (${res.confidence_level})` : ""}`);
+        const answer = parts.length ? parts.join("\n") : (res.answer || res.response || res.message || "Copilot returned an empty response.");
         appendMsg("bot", answer);
       } catch (err) {
         loadingEl.remove();
@@ -80,13 +89,8 @@ const CopilotPage = (() => {
   function appendMsg(who, text, isError) {
     const log = document.getElementById("chatLog");
     const el = document.createElement("div");
-    el.style.marginBottom = "10px";
-    el.innerHTML = `
-      <div style="font-family:var(--mono); font-size:10px; text-transform:uppercase; letter-spacing:0.5px; color:${who === "you" ? "var(--accent)" : "var(--info)"}; margin-bottom:3px;">
-        ${who === "you" ? "You" : "Copilot"}
-      </div>
-      <div style="font-size:13.5px; color:${isError ? "var(--danger)" : "var(--text)"}; line-height:1.5; white-space:pre-line;">${UI.escapeHtml(text)}</div>
-    `;
+    el.className = `chat-msg ${who}${isError ? " error" : ""}`;
+    el.innerHTML = `<div class="chat-who">${who === "you" ? "You" : "Copilot"}</div>${UI.escapeHtml(text)}`;
     log.appendChild(el);
     log.scrollTop = log.scrollHeight;
   }
