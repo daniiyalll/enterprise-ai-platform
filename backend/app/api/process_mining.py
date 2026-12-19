@@ -13,7 +13,11 @@ from app.core.permissions import require_manager
 
 router = APIRouter()
 
-CSV_PATH = "dataset/workflow_events.csv"
+import os
+
+CSV_PATH = os.path.normpath(os.path.join(
+    os.path.dirname(os.path.abspath(__file__)),
+    "..", "..", "dataset", "workflow_events.csv"))
 
 
 @router.get("/discover")

@@ -8,6 +8,8 @@
 AI agents, risk prediction, a conversational copilot and process mining,
 unified in one auditable platform.
 
+**Live demo:** _coming soon — link will be added after deployment._
+
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.140-009688?logo=fastapi&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-SQLAlchemy%202-4169E1?logo=postgresql&logoColor=white)
@@ -151,6 +153,7 @@ Copy `backend/.env.example` to `backend/.env` and fill in your own values:
 | `DATABASE_URL` | PostgreSQL connection string, e.g. `postgresql://postgres:yourpassword@localhost:5432/enterprise_ai_platform` |
 | `SECRET_KEY` | Long random string used to sign JWT auth tokens |
 | `SIGNUP_SECRET` | Invite code required to create new accounts |
+| `DEMO_PASSWORD` | Optional: enables seeded demo admin + sample data (live demo) |
 
 ## API at a glance
 
@@ -192,6 +195,45 @@ enterprise-ai-platform/
 │   └── js/               # router, API client, UI shell, page modules
 └── docs/screenshots/     # README screenshots
 ```
+
+## Deploy on Vercel (free) — live demo
+
+The repo is ready for a single Vercel project serving the frontend and the
+FastAPI backend together (`api/index.py` + `vercel.json` rewrites; the
+frontend calls the API same-origin at `/api/v1`).
+
+1. **Database:** create a free PostgreSQL database at
+   [neon.tech](https://neon.tech) (use a separate Neon project/database from
+   any other app) and copy its connection string.
+2. **Vercel:** sign up at [vercel.com](https://vercel.com) with GitHub →
+   **Add New → Project** → import `daniiyalll/enterprise-ai-platform`.
+   Leave the root directory as the repo root; no build command is needed.
+3. **Environment variables** (Production):
+
+   | Variable | Value |
+   |---|---|
+   | `DATABASE_URL` | Neon connection string, pasted as-is (`postgresql://...?sslmode=require`) |
+| `DB_SCHEMA` | `cortexflow` — dedicated schema in the shared Neon database (created automatically; keeps CortexFlow tables separate from other apps) |
+   | `SECRET_KEY` | Long random string (JWT signing) |
+   | `SIGNUP_SECRET` | Invite code for new sign-ups |
+   | `DEMO_PASSWORD` | Password for the seeded demo account (see below) |
+   | `DEMO_USERNAME` | Optional, defaults to `demo` |
+   | `DEMO_EMAIL` | Optional, defaults to `demo@cortexflow.example` |
+
+4. **Deploy.** Tables are created automatically on first request. Check
+   `https://<your-project>.vercel.app/api/v1/health/health`.
+
+**Demo login:** when `DEMO_PASSWORD` is set, an admin demo account
+(`DEMO_USERNAME` / `DEMO_PASSWORD`) plus sample workflows and decisions are
+seeded idempotently, so the dashboard is populated for visitors. Share those
+credentials only where you want demo access; remove `DEMO_PASSWORD` and
+redeploy to disable seeding (the account itself remains until deleted).
+
+Notes: free-tier cold starts add a few seconds to the first request. The
+risk model retrains in memory if the bundled pickle's scikit-learn version
+doesn't match the runtime. Process mining is implemented with the Python standard library
+(same output shape as the original pm4py version), keeping the
+serverless function small.
 
 ## Testing
 

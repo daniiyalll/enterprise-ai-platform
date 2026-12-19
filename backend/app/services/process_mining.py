@@ -1,47 +1,54 @@
 """
 Process Mining Service - Enterprise AI Platform (ML-048)
-Uses PM4Py to discover the actual process flow from workflow_events.csv,
-find common paths, bottlenecks, and process variants.
-"""
+Discovers the actual process flow from workflow_events.csv: common paths,
+bottlenecks, and process variants.
 
-import pandas as pd
-import pm4py
+Implemented with the standard library only (csv/datetime/collections) so
+the serverless deployment stays small; output shapes match the original
+pm4py/pandas version.
+"""
+import csv
+from collections import Counter, defaultdict
+from datetime import datetime
+
+
+def _load_cases(csv_path):
+    """Return {case_id: [(timestamp, activity), ...] sorted by time}."""
+    cases = defaultdict(list)
+    with open(csv_path, newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            ts = datetime.fromisoformat(row["timestamp"])
+            cases[row["case_id"]].append((ts, row["activity"]))
+    for events in cases.values():
+        events.sort(key=lambda e: e[0])
+    return cases
 
 
 def load_event_log(csv_path: str):
-    df = pd.read_csv(csv_path)
-    df["timestamp"] = pd.to_datetime(df["timestamp"])
-
-    df = df.rename(columns={
-        "case_id": "case:concept:name",
-        "activity": "concept:name",
-        "timestamp": "time:timestamp",
-    })
-
-    event_log = pm4py.format_dataframe(
-        df,
-        case_id="case:concept:name",
-        activity_key="concept:name",
-        timestamp_key="time:timestamp",
-    )
-    return event_log
+    return _load_cases(csv_path)
 
 
 def discover_process_map(csv_path: str):
-    log = load_event_log(csv_path)
-
-    num_cases = log["case:concept:name"].nunique()
-    activities = log["concept:name"].unique().tolist()
-
-    dfg, start_activities, end_activities = pm4py.discover_dfg(log)
-
+    cases = _load_cases(csv_path)
+    activities = []
+    dfg, start_activities, end_activities = Counter(), Counter(), Counter()
+    for events in cases.values():
+        acts = [a for _, a in events]
+        for a in acts:
+            if a not in activities:
+                activities.append(a)
+        if not acts:
+            continue
+        start_activities[acts[0]] += 1
+        end_activities[acts[-1]] += 1
+        for a, b in zip(acts, acts[1:]):
+            dfg[(a, b)] += 1
     top_transitions = sorted(dfg.items(), key=lambda x: x[1], reverse=True)[:10]
-
     return {
-        "total_cases": num_cases,
+        "total_cases": len(cases),
         "activities": activities,
-        "start_activities": start_activities,
-        "end_activities": end_activities,
+        "start_activities": dict(start_activities),
+        "end_activities": dict(end_activities),
         "top_transitions": [
             {"from": a, "to": b, "count": count}
             for (a, b), count in top_transitions
@@ -50,93 +57,57 @@ def discover_process_map(csv_path: str):
 
 
 def find_bottlenecks(csv_path: str, top_n: int = 5):
-    df = pd.read_csv(csv_path)
-    df["timestamp"] = pd.to_datetime(df["timestamp"])
-    df = df.sort_values(["case_id", "timestamp"])
-
-    df["next_activity"] = df.groupby("case_id")["activity"].shift(-1)
-    df["next_timestamp"] = df.groupby("case_id")["timestamp"].shift(-1)
-    df["duration_hours"] = (df["next_timestamp"] - df["timestamp"]).dt.total_seconds() / 3600
-
-    transition_durations = (
-        df.dropna(subset=["next_activity"])
-        .groupby(["activity", "next_activity"])["duration_hours"]
-        .mean()
-        .sort_values(ascending=False)
-        .head(top_n)
-    )
-
+    cases = _load_cases(csv_path)
+    durations = defaultdict(list)
+    for events in cases.values():
+        for (t1, a), (t2, b) in zip(events, events[1:]):
+            durations[(a, b)].append((t2 - t1).total_seconds() / 3600)
+    ranked = sorted(
+        ((pair, sum(v) / len(v)) for pair, v in durations.items()),
+        key=lambda x: x[1], reverse=True,
+    )[:top_n]
     return [
         {"from": a, "to": b, "avg_hours": round(hours, 2)}
-        for (a, b), hours in transition_durations.items()
+        for (a, b), hours in ranked
     ]
 
 
 def get_case_performance(csv_path: str):
-    df = pd.read_csv(csv_path)
-    df["timestamp"] = pd.to_datetime(df["timestamp"])
-
-    case_stats = df.groupby("case_id").agg(
-        start=("timestamp", "min"),
-        end=("timestamp", "max"),
-        num_activities=("activity", "count"),
-    )
-    case_stats["duration_hours"] = (
-        (case_stats["end"] - case_stats["start"]).dt.total_seconds() / 3600
-    )
-
+    cases = _load_cases(csv_path)
+    durations, counts = [], []
+    for events in cases.values():
+        if not events:
+            continue
+        durations.append((events[-1][0] - events[0][0]).total_seconds() / 3600)
+        counts.append(len(events))
     return {
-        "total_cases": int(case_stats.shape[0]),
-        "avg_case_duration_hours": round(case_stats["duration_hours"].mean(), 2),
-        "min_case_duration_hours": round(case_stats["duration_hours"].min(), 2),
-        "max_case_duration_hours": round(case_stats["duration_hours"].max(), 2),
-        "avg_activities_per_case": round(case_stats["num_activities"].mean(), 2),
+        "total_cases": len(durations),
+        "avg_case_duration_hours": round(sum(durations) / len(durations), 2),
+        "min_case_duration_hours": round(min(durations), 2),
+        "max_case_duration_hours": round(max(durations), 2),
+        "avg_activities_per_case": round(sum(counts) / len(counts), 2),
     }
 
 
 def get_frequent_paths(csv_path: str, top_n: int = 5):
-    df = pd.read_csv(csv_path)
-    df["timestamp"] = pd.to_datetime(df["timestamp"])
-    df = df.sort_values(["case_id", "timestamp"])
-
-    variants = (
-        df.groupby("case_id")["activity"]
-        .apply(lambda acts: " -> ".join(acts))
+    cases = _load_cases(csv_path)
+    variants = Counter(
+        " -> ".join(a for _, a in events) for events in cases.values() if events
     )
-
-    variant_counts = variants.value_counts().head(top_n)
-
     return [
         {"path": path, "case_count": int(count)}
-        for path, count in variant_counts.items()
+        for path, count in variants.most_common(top_n)
     ]
 
 
 def get_summary_report(csv_path: str):
     process_map = discover_process_map(csv_path)
-    bottlenecks = find_bottlenecks(csv_path)
-    performance = get_case_performance(csv_path)
-    frequent_paths = get_frequent_paths(csv_path)
-
     return {
         "total_cases": process_map["total_cases"],
         "activities": process_map["activities"],
-        "performance": performance,
-        "top_bottlenecks": bottlenecks,
-        "frequent_paths": frequent_paths,
+        "performance": get_case_performance(csv_path),
+        "top_bottlenecks": find_bottlenecks(csv_path),
+        "frequent_paths": get_frequent_paths(csv_path),
         "start_activities": process_map["start_activities"],
         "end_activities": process_map["end_activities"],
     }
-
-
-if __name__ == "__main__":
-    result = discover_process_map("workflow_events.csv")
-    print("Total cases:", result["total_cases"])
-    print("Activities:", result["activities"])
-    print("\nTop transitions:")
-    for t in result["top_transitions"]:
-        print(f"  {t['from']} -> {t['to']}  ({t['count']} times)")
-
-    print("\nBottlenecks (slowest transitions):")
-    for b in find_bottlenecks("workflow_events.csv"):
-        print(f"  {b['from']} -> {b['to']}  (avg {b['avg_hours']} hours)")

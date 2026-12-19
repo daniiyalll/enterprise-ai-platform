@@ -2,7 +2,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 
-from app.database.connection import engine
+from app.database.connection import engine, ensure_schema
 from app.database.base import Base
 from app.database.session import SessionLocal
 
@@ -20,8 +20,20 @@ from app.core.security import decode_access_token
 from app.services.audit_service import create_audit_log
 
 
-# Create database tables
+# Create database tables (in DB_SCHEMA when configured)
+ensure_schema()
 Base.metadata.create_all(bind=engine)
+
+# Optional live-demo account + sample data (only when DEMO_PASSWORD is set)
+try:
+    from app.services.demo_seed import ensure_demo_data
+    _db = SessionLocal()
+    try:
+        ensure_demo_data(_db)
+    finally:
+        _db.close()
+except Exception as _e:
+    print(f"Demo seed warning: {_e}")
 
 
 app = FastAPI(
@@ -109,7 +121,9 @@ def home():
 @app.get("/favicon.ico", include_in_schema=False)
 def favicon():
 
-    return FileResponse("favicon.ico")
+    import os
+    path = os.path.join(os.path.dirname(__file__), "..", "favicon.ico")
+    return FileResponse(os.path.normpath(path))
 
 
 # Train / Load AI model
@@ -118,20 +132,8 @@ def train_model_on_startup():
 
     try:
 
-        if workflow_model.is_trained():
-
-            workflow_model.load()
-            print("Saved AI model loaded.")
-
-        else:
-
-            accuracy = workflow_model.train(
-                "dataset/risk_training_data.csv"
-            )
-
-            print(
-                f"AI model trained. Accuracy: {accuracy}"
-            )
+        workflow_model.ensure_loaded()
+        print("AI risk model ready.")
 
     except Exception as e:
 
